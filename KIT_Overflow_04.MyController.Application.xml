@@ -1,0 +1,92 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Symbolconfiguration xmlns="http://www.3s-software.com/schemas/Symbolconfiguration.xsd">
+  <Header>
+    <Version>3.5.14.0</Version>
+    <SymbolConfigObject version="4.5.0.0" runtimeid="3.5.19.40" libversion="4.5.0.0" compiler="3.5.19.40" lmm="3.5.19.40" profile="V22.1.1.0" settings="XmlIncludeComments, LayoutCalculator=CompatibilityClientSideLayoutCalculator" />
+    <ProjectInfo name="KIT_Overflow_04" devicename="MyController" appname="Application" />
+  </Header>
+  <TypeList>
+    <TypeSimple name="T_BOOL" size="1" swapsize="0" typeclass="Bool" iecname="BOOL" />
+    <TypeSimple name="T_DWORD" size="4" swapsize="4" typeclass="DWord" iecname="DWORD" />
+  </TypeList>
+  <NodeList>
+    <Node name="Application">
+      <Node name="SR_Main">
+        <Node name="dwEncoderFault" type="T_DWORD" access="ReadWrite">
+          <Comment>-------------------------------------------------------------------------
+ Діагностичні регістри. Біт 0 = Zone01. Біт 19 = Zone20, біт 20 = Zone21.
+ Регістри помилок енкодерів і далі використовують лише біти 0..19, оскільки Zone21 не має
+ енкодера в цій версії.
+-------------------------------------------------------------------------</Comment>
+        </Node>
+        <Node name="dwZoneReady" type="T_DWORD" access="ReadWrite" />
+        <Node name="qAlarm01" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm02" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm03" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm04" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm05" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm06" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm07" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm08" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm09" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm10" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm11" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm12" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm13" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm14" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm15" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm16" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm17" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm18" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm19" type="T_BOOL" access="ReadWrite" />
+        <Node name="qAlarm20" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor01" type="T_BOOL" access="ReadWrite">
+          <Comment>-------------------------------------------------------------------------
+ Фізичні виходи двигунів (призначити в I/O Mapping)
+-------------------------------------------------------------------------</Comment>
+        </Node>
+        <Node name="qMotor02" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor03" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor04" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor05" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor06" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor07" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor08" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor09" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor10" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor11" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor12" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor13" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor14" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor15" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor16" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor17" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor18" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor19" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor20" type="T_BOOL" access="ReadWrite" />
+        <Node name="qMotor21" type="T_BOOL" access="ReadWrite" />
+        <Node name="qOverflowReadyToReceive" type="T_BOOL" access="ReadWrite">
+          <Comment> Overflow готовий прийняти одну наступну посилку від сортера.</Comment>
+        </Node>
+        <Node name="xAnyEncoderFault" type="T_BOOL" access="ReadWrite" />
+        <Node name="xLineRun" type="T_BOOL" access="ReadWrite">
+          <Comment>-------------------------------------------------------------------------
+ Загальна команда роботи Overflow та індивідуальні ручні режими
+-------------------------------------------------------------------------
+ Загальна команда ПУСК/СТОП автоматичної частини Overflow.
+ Вона не визначає Manual/Auto окремих конвеєрів.</Comment>
+        </Node>
+        <Node name="xResetEncoderFaults" type="T_BOOL" access="ReadWrite" />
+        <Node name="xSorterReadyToReceive" type="T_BOOL" access="ReadWrite">
+          <Comment> Сортер готовий приймати посилки з кінця Overflow на повторне коло.</Comment>
+        </Node>
+        <Node name="xSorterReadyToSend" type="T_BOOL" access="ReadWrite">
+          <Comment>-------------------------------------------------------------------------
+ Обмін сигналами із сортером
+-------------------------------------------------------------------------
+ Сортер готовий передавати посилки в Overflow.</Comment>
+        </Node>
+      </Node>
+    </Node>
+  </NodeList>
+</Symbolconfiguration>
