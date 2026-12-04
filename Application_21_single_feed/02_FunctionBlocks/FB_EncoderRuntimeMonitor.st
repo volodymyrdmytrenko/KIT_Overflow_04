@@ -7,9 +7,19 @@ VAR_INPUT
 
     ResetFault : BOOL;
 
-    // Накопичений час увімкнення двигуна, дозволений для розгону конвеєра.
-    // Імпульси, отримані в цей період, НЕ скасовують затримку запуску.
-    StartDelay : TIME := T#3s;
+    // Якщо двигуну дана команда рухатися, але протягом цього часу
+    // не отримано жодного нового імульсу енкодера, формується помилка руху.
+    // Ця перевірка працює незалежно від контролю швидкості.
+    NoMotionTimeout : TIME := T#3s;
+
+    // Контроль швидкості дозволяється тільки після цього часу
+    // БЕЗПЕРЕРВНОГО руху конвеєра. Будь-яка зупинка скидає відлік.
+    StableRunTime : TIME := T#10s;
+
+    // Тривалість одного вікна вимірювання швидкості після завершення StableRunTime.
+    // Після кожного завершеного вікна формується нове значення Speed_mps,
+    // після чого автоматично починається наступне вікно.
+    MeasurementTime : TIME := T#5s;
 
     // Параметри конвеєра та енкодера.
     NominalSpeed_mps   : LREAL := 2.2;
@@ -21,26 +31,40 @@ END_VAR
 
 
 VAR_OUTPUT
+    // Одноцикловий імпульс по наростаючому фронту входу Pulse
+    // під час запитаної роботи двигуна.
     PulseEdge : BOOL;
 
+    // TRUE після завершення StableRunTime, коли активні послідовні
+    // вікна вимірювання швидкості.
     Monitoring : BOOL;
+
+    // TRUE після завершення хоча б одного повного вікна вимірювання
+    // в поточному безперервному циклі руху.
     SpeedValid : BOOL;
 
-    ConfigError : BOOL;
-    RawFault    : BOOL;
-    Fault       : BOOL;
-    Healthy     : BOOL;
+    ConfigError  : BOOL;
+    NoMotionFault : BOOL;
+    SpeedFault    : BOOL;
+    RawFault      : BOOL;
+    Fault         : BOOL;
+    Healthy       : BOOL;
 
     MinAllowedSpeed_mps : LREAL;
-    MaxPulseGap          : TIME;
 
-    RunTimeSincePulse : TIME;
-    LastRunTimePeriod : TIME;
+    // Діагностичні значення часу.
+    ContinuousRunTime : TIME;
+    TimeSincePulse    : TIME;
+    MeasurementElapsed : TIME;
 
+    // Останнє завершене вимірювання швидкості.
     Frequency_Hz : LREAL;
     Speed_mps    : LREAL;
 
-    PulseCount : UDINT;
+    // Кількість імпульсів у поточному безперервному циклі руху
+    // та у поточному вікні вимірювання.
+    PulseCount            : UDINT;
+    MeasurementPulseCount : UDINT;
 END_VAR
 
 
@@ -48,456 +72,288 @@ VAR
     PulseTrig : R_TRIG;
 
     TickInitialized : BOOL;
-    HavePulse       : BOOL;
-    HavePeriod      : BOOL;
 
-    NowMs       : UDINT;
-    PreviousMs  : UDINT;
-    CycleMs     : UDINT;
+    NowMs      : UDINT;
+    PreviousMs : UDINT;
+    CycleMs    : UDINT;
 
-    // Сумарний запитаний час роботи двигуна від останнього імпульсу енкодера.
-    // Використовується для розрахунку швидкості.
-    RunSincePulseMs : UDINT;
+    ContinuousRunMs : UDINT;
+    SincePulseMs     : UDINT;
+    MeasurementMs    : UDINT;
 
-    LastPeriodMs : UDINT;
+    NoMotionTimeoutMs : UDINT;
+    StableRunTimeMs   : UDINT;
+    MeasurementTimeMs : UDINT;
 
-    // Накопичений запитаний час роботи двигуна від запуску/скидання контролю.
-    // Використовується лише для затримки запуску.
-    RunSinceStartMs : UDINT;
+    MonitoringStarted : BOOL;
 
-    // Час роботи, що використовується для фактичного контролю низької швидкості.
-    // Цей лічильник запускається лише ПІСЛЯ завершення StartDelay.
-    MonitorSincePulseMs : UDINT;
-
-    StartupComplete : BOOL;
-
-    StartDelayMs : UDINT;
-    MaxGapMs     : UDINT;
-
-    GapCalculationMs : LREAL;
-
-    TimeoutDetected : BOOL;
+    MeasuredFrequency_Hz : LREAL;
+    MeasuredSpeed_mps    : LREAL;
 END_VAR
 
 
-
-    //======================================================
+    //=============================================================================
     // Монотонна база часу
-    //======================================================
-    
-    // Монотонний мілісекундний відлік від запуску контролера.
+    //=============================================================================
+
     NowMs := TIME_TO_UDINT(TIME());
-    
+
     IF NOT TickInitialized THEN
-    
         PreviousMs := NowMs;
         CycleMs := UDINT#0;
         TickInitialized := TRUE;
-    
     ELSE
-    
         CycleMs := F_DeltaMs(
             NowMs  := NowMs,
             ThenMs := PreviousMs
         );
-    
         PreviousMs := NowMs;
-    
     END_IF;
-    
-    
-    //======================================================
+
+
+    //=============================================================================
     // Фронт імпульсу енкодера
-    //======================================================
-    
+    //=============================================================================
+
     PulseTrig(CLK := Pulse);
-    
+
     PulseEdge :=
         PulseTrig.Q
-        AND Enable;
-    
-    
-    //======================================================
+        AND Enable
+        AND DriveRequest;
+
+
+    //=============================================================================
     // Перевірка конфігурації
-    //======================================================
-    
+    //=============================================================================
+
     ConfigError :=
-        (StartDelay < T#0ms)
+        (NoMotionTimeout <= T#0ms)
+        OR (StableRunTime < T#0ms)
+        OR (MeasurementTime <= T#0ms)
         OR (NominalSpeed_mps <= 0.0)
         OR (MinSpeedRatio <= 0.0)
         OR (MinSpeedRatio > 1.0)
         OR (DistancePerPulse_m <= 0.0);
-    
-    
-    //======================================================
-    // Розрахунок параметрів контролю
-    //======================================================
-    
+
+
     IF NOT ConfigError THEN
-    
+        NoMotionTimeoutMs := TIME_TO_UDINT(NoMotionTimeout);
+        StableRunTimeMs   := TIME_TO_UDINT(StableRunTime);
+        MeasurementTimeMs := TIME_TO_UDINT(MeasurementTime);
+
         MinAllowedSpeed_mps :=
             NominalSpeed_mps
             * MinSpeedRatio;
-    
-    
-        // Один імпульс енкодера відповідає DistancePerPulse_m.
-        //
-        // Максимально допустимий час роботи двигуна між двома імпульсами:
-        //
-        // t = відстань / мінімально допустима швидкість
-    
-        GapCalculationMs :=
-            1000.0
-            * DistancePerPulse_m
-            / MinAllowedSpeed_mps;
-    
-    
-        // +1 мс запобігає надмірно жорсткому порогу,
-        // спричиненому перетворенням у цілі мілісекунди.
-        MaxGapMs :=
-            LREAL_TO_UDINT(
-                GapCalculationMs + 1.0
-            );
-    
-    
-        MaxPulseGap :=
-            UDINT_TO_TIME(MaxGapMs);
-    
-    
-        StartDelayMs :=
-            TIME_TO_UDINT(StartDelay);
-    
     ELSE
-    
+        NoMotionTimeoutMs := UDINT#0;
+        StableRunTimeMs   := UDINT#0;
+        MeasurementTimeMs := UDINT#0;
         MinAllowedSpeed_mps := 0.0;
-    
-        MaxGapMs := UDINT#0;
-        MaxPulseGap := T#0ms;
-    
-        StartDelayMs := UDINT#0;
-    
     END_IF;
-    
-    
-    //======================================================
-    // Скидання
-    //======================================================
-    
+
+
+    //=============================================================================
+    // Скидання за командою
+    //=============================================================================
+
     IF ResetFault THEN
-    
         Fault := FALSE;
-    
-        HavePulse := FALSE;
-        HavePeriod := FALSE;
-    
-        RunSincePulseMs := UDINT#0;
-        LastPeriodMs := UDINT#0;
-    
-        RunSinceStartMs := UDINT#0;
-        MonitorSincePulseMs := UDINT#0;
-    
-        StartupComplete := FALSE;
-    
-        RunTimeSincePulse := T#0ms;
-        LastRunTimePeriod := T#0ms;
-    
+
+        ContinuousRunMs := UDINT#0;
+        SincePulseMs := UDINT#0;
+        MeasurementMs := UDINT#0;
+
+        MonitoringStarted := FALSE;
+
+        ContinuousRunTime := T#0ms;
+        TimeSincePulse := T#0ms;
+        MeasurementElapsed := T#0ms;
+
         Frequency_Hz := 0.0;
         Speed_mps := 0.0;
-    
-        SpeedValid := FALSE;
-    
+
         PulseCount := UDINT#0;
-    
+        MeasurementPulseCount := UDINT#0;
+
+        SpeedValid := FALSE;
     END_IF;
-    
-    
-    //======================================================
-    // Вимкнено
-    //======================================================
-    
-    IF NOT Enable THEN
-    
-        // Не накопичувати час зупинки.
-        //
-        // Зафіксований Fault зберігається до ResetFault.
-    
-        HavePulse := FALSE;
-        HavePeriod := FALSE;
-    
-        RunSincePulseMs := UDINT#0;
-        LastPeriodMs := UDINT#0;
-    
-        RunSinceStartMs := UDINT#0;
-        MonitorSincePulseMs := UDINT#0;
-    
-        StartupComplete := FALSE;
-    
-        RunTimeSincePulse := T#0ms;
-        LastRunTimePeriod := T#0ms;
-    
+
+
+    //=============================================================================
+    // Вимкнення або зупинка конвеєра
+    //=============================================================================
+
+    IF NOT Enable OR NOT DriveRequest THEN
+
+        // Для контролю швидкості важливий лише БЕЗПЕРЕРВНИЙ рух.
+        // Тому будь-яка зупинка повністю скидає поточний цикл вимірювання.
+        // Короткі окремі рухи ніколи не сумуються між собою.
+        ContinuousRunMs := UDINT#0;
+        SincePulseMs := UDINT#0;
+        MeasurementMs := UDINT#0;
+
+        MonitoringStarted := FALSE;
+
+        ContinuousRunTime := T#0ms;
+        TimeSincePulse := T#0ms;
+        MeasurementElapsed := T#0ms;
+
         Frequency_Hz := 0.0;
         Speed_mps := 0.0;
-    
-        SpeedValid := FALSE;
-    
+
         PulseCount := UDINT#0;
-    
-    
-    //======================================================
-    // Увімкнено
-    //======================================================
-    
+        MeasurementPulseCount := UDINT#0;
+
+        SpeedValid := FALSE;
+
     ELSE
-    
-        //--------------------------------------------------
-        // Затримка запуску
-        //--------------------------------------------------
-    
+
+        //=========================================================================
+        // Безперервний рух
+        //=========================================================================
+
+        IF NOT ResetFault THEN
+            ContinuousRunMs := ContinuousRunMs + CycleMs;
+            SincePulseMs := SincePulseMs + CycleMs;
+        END_IF;
+
+
+        //-------------------------------------------------------------------------
+        // Імпульс енкодера
+        //-------------------------------------------------------------------------
+
+        IF PulseEdge AND NOT ResetFault THEN
+            SincePulseMs := UDINT#0;
+            PulseCount := PulseCount + UDINT#1;
+
+            // Імпульси для розрахунку швидкості рахуємо тільки після того,
+            // як конвеєр безперервно пропрацював StableRunTime.
+            IF MonitoringStarted THEN
+                MeasurementPulseCount := MeasurementPulseCount + UDINT#1;
+            END_IF;
+        END_IF;
+
+
+        //-------------------------------------------------------------------------
+        // Дозвіл контролю швидкості після тривалого безперервного руху
+        //-------------------------------------------------------------------------
+
         IF NOT ConfigError
            AND NOT ResetFault
-           AND NOT StartupComplete THEN
-    
-            // StartDelay = 0 означає негайний запуск контролю.
-            IF StartDelayMs = UDINT#0 THEN
-    
-                StartupComplete := TRUE;
-    
-                // Контроль починається з нуля.
-                MonitorSincePulseMs := UDINT#0;
-    
-            ELSIF DriveRequest THEN
-    
-                // ВАЖЛИВО:
-                // До затримки запуску зараховується лише фактичний запитаний час роботи
-                // конвеєра.
-                //
-                // Паузи накопичення не витрачають StartDelay.
-    
-                RunSinceStartMs :=
-                    RunSinceStartMs
-                    + CycleMs;
-    
-    
-                IF RunSinceStartMs >= StartDelayMs THEN
-    
-                    StartupComplete := TRUE;
-    
-                    // Почати фактичний контроль низької швидкості
-                    // саме з цього моменту.
-                    //
-                    // Паузи між імпульсами, що виникли під час розгону,
-                    // НЕ повинні формувати помилку одразу після
-                    // завершення StartDelay.
-    
-                    MonitorSincePulseMs := UDINT#0;
-    
-                END_IF;
-    
-            END_IF;
-    
+           AND NOT MonitoringStarted
+           AND (ContinuousRunMs >= StableRunTimeMs) THEN
+
+            MonitoringStarted := TRUE;
+
+            // Перші StableRunTime секунд використовуються тільки як період
+            // кваліфікації сталого руху. Імпульси за цей час НЕ входять
+            // до розрахунку швидкості.
+            MeasurementMs := UDINT#0;
+            MeasurementPulseCount := UDINT#0;
+            SpeedValid := FALSE;
         END_IF;
-    
-    
-        //--------------------------------------------------
-        // Накопичення часу роботи двигуна
-        //--------------------------------------------------
-    
-        IF DriveRequest
+
+
+        //-------------------------------------------------------------------------
+        // Віконне вимірювання швидкості
+        //-------------------------------------------------------------------------
+
+        IF MonitoringStarted
+           AND NOT ConfigError
            AND NOT ResetFault THEN
-    
-    
-            //----------------------------------------------
-            // Час роботи від останнього імпульсу
-            //
-            // Використовується для розрахунку частоти/швидкості.
-            //----------------------------------------------
-    
-            RunSincePulseMs :=
-                RunSincePulseMs
-                + CycleMs;
-    
-    
-            //----------------------------------------------
-            // Контроль часу роботи після розгону
-            //----------------------------------------------
-    
-            IF StartupComplete THEN
-    
-                MonitorSincePulseMs :=
-                    MonitorSincePulseMs
-                    + CycleMs;
-    
-            END_IF;
-    
-        END_IF;
-    
-    
-        //--------------------------------------------------
-        // Імпульс енкодера
-        //--------------------------------------------------
-    
-        IF PulseEdge
-           AND NOT ResetFault THEN
-    
-    
-            //----------------------------------------------
-            // Розрахунок періоду та швидкості
-            //----------------------------------------------
-    
-            IF HavePulse
-               AND (RunSincePulseMs > UDINT#0) THEN
-    
-                LastPeriodMs :=
-                    RunSincePulseMs;
-    
-    
-                LastRunTimePeriod :=
-                    UDINT_TO_TIME(
-                        LastPeriodMs
-                    );
-    
-    
-                Frequency_Hz :=
-                    1000.0
-                    / UDINT_TO_LREAL(
-                        LastPeriodMs
-                    );
-    
-    
-                Speed_mps :=
-                    Frequency_Hz
+
+            MeasurementMs := MeasurementMs + CycleMs;
+
+            IF MeasurementMs >= MeasurementTimeMs THEN
+
+                // Частота = кількість імпульсів / фактичний час вікна.
+                // Використовуємо реальний накопичений MeasurementMs, тому
+                // похибка періоду циклу PLC не накопичується між вікнами.
+                MeasuredFrequency_Hz :=
+                    UDINT_TO_LREAL(MeasurementPulseCount)
+                    * 1000.0
+                    / UDINT_TO_LREAL(MeasurementMs);
+
+                MeasuredSpeed_mps :=
+                    MeasuredFrequency_Hz
                     * DistancePerPulse_m;
-    
-    
-                HavePeriod := TRUE;
-    
+
+                Frequency_Hz := MeasuredFrequency_Hz;
+                Speed_mps := MeasuredSpeed_mps;
+                SpeedValid := TRUE;
+
+                // Початок наступного незалежного вікна вимірювання.
+                MeasurementMs := UDINT#0;
+                MeasurementPulseCount := UDINT#0;
             END_IF;
-    
-    
-            //----------------------------------------------
-            // Імпульс стає новою опорною точкою
-            //----------------------------------------------
-    
-            HavePulse := TRUE;
-    
-            RunSincePulseMs := UDINT#0;
-    
-    
-            // ВАЖЛИВО:
-            //
-            // Під час StartDelay це скидання не впливає на
-            // контроль помилки, оскільки сторожовий контроль ще не
-            // запущений.
-            //
-            // Після StartDelay кожен імпульс перезапускає
-            // контроль низької швидкості.
-    
-            IF StartupComplete THEN
-    
-                MonitorSincePulseMs := UDINT#0;
-    
-            END_IF;
-    
-    
-            PulseCount :=
-                PulseCount
-                + UDINT#1;
-    
         END_IF;
-    
-    
-        RunTimeSincePulse :=
-            UDINT_TO_TIME(
-                RunSincePulseMs
-            );
-    
+
+
+        ContinuousRunTime := UDINT_TO_TIME(ContinuousRunMs);
+        TimeSincePulse := UDINT_TO_TIME(SincePulseMs);
+        MeasurementElapsed := UDINT_TO_TIME(MeasurementMs);
+
     END_IF;
-    
-    
-    //======================================================
-    // Тайм-аут низької швидкості
-    //======================================================
-    
-    // StartDelay і MaxPulseGap тепер незалежні.
-    //
-    // Під час запуску:
-    //     помилка низької швидкості не формується.
-    //
-    // Після запуску:
-    //     кожен імпульс енкодера має надходити в межах MaxPulseGap
-    //     накопиченого часу роботи за DriveRequest.
-    //
-    // Періоди вимкнення конвеєра не збільшують значення сторожового контролю.
-    
-    TimeoutDetected :=
+
+
+    //=============================================================================
+    // Діагностика факту руху
+    //=============================================================================
+
+    // Ця перевірка не намагається визначити швидкість. Вона лише контролює,
+    // що при активній команді двигуна енкодер продовжує давати імпульси.
+    NoMotionFault :=
         Enable
+        AND DriveRequest
         AND NOT ConfigError
-        AND StartupComplete
-        AND (MonitorSincePulseMs > UDINT#0)
-        AND (MonitorSincePulseMs >= MaxGapMs);
-    
-    
-    //======================================================
-    // Необроблена помилка
-    //======================================================
-    
+        AND (SincePulseMs >= NoMotionTimeoutMs);
+
+
+    //=============================================================================
+    // Діагностика швидкості
+    //=============================================================================
+
+    // Швидкість оцінюється тільки після завершення StableRunTime та хоча б
+    // одного повного MeasurementTime. Якщо конвеєр зупинився раніше,
+    // SpeedValid залишається FALSE і помилка швидкості не формується.
+    SpeedFault :=
+        Enable
+        AND DriveRequest
+        AND SpeedValid
+        AND NOT ConfigError
+        AND (Speed_mps < MinAllowedSpeed_mps);
+
+
+    //=============================================================================
+    // Загальна помилка
+    //=============================================================================
+
     RawFault :=
         Enable
         AND (
             ConfigError
-            OR TimeoutDetected
+            OR NoMotionFault
+            OR SpeedFault
         );
-    
-    
-    //======================================================
-    // Стан контролю
-    //======================================================
-    
-    // Monitoring означає, що затримка запуску завершена
-    // і фактичний контроль низької швидкості активний.
-    
+
+
     Monitoring :=
         Enable
-        AND StartupComplete
-        AND (
-            DriveRequest
-            OR (MonitorSincePulseMs > UDINT#0)
-        );
-    
-    
-    //======================================================
-    // Достовірність швидкості
-    //======================================================
-    
-    SpeedValid :=
-        HavePeriod
-        AND NOT TimeoutDetected
+        AND DriveRequest
+        AND MonitoringStarted
         AND NOT ConfigError;
-    
-    
-    //======================================================
-    // Фіксація помилки
-    //======================================================
-    
+
+
     IF LatchFault THEN
-    
         IF RawFault THEN
-    
             Fault := TRUE;
-    
         END_IF;
-    
     ELSE
-    
         Fault := RawFault;
-    
     END_IF;
-    
-    
-    //======================================================
-    // Справність
-    //======================================================
-    
+
+
     Healthy :=
         Enable
         AND NOT Fault;

@@ -65,6 +65,9 @@
         <Node name="qMotor19" type="T_BOOL" access="ReadWrite" />
         <Node name="qMotor20" type="T_BOOL" access="ReadWrite" />
         <Node name="qMotor21" type="T_BOOL" access="ReadWrite" />
+        <Node name="qOverflowParcelReady" type="T_BOOL" access="ReadWrite">
+          <Comment> На кінцевому рольгані Zone21 є посилка, готова до передачі в сортер.</Comment>
+        </Node>
         <Node name="qOverflowReadyToReceive" type="T_BOOL" access="ReadWrite">
           <Comment> Overflow готовий прийняти одну наступну посилку від сортера.</Comment>
         </Node>

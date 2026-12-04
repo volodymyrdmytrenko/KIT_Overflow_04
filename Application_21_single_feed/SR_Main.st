@@ -260,8 +260,16 @@ VAR
     tSleepTime : TIME := T#20s;
     tStepTime  : TIME := T#500ms;
 
-    // Допустимий накопичений запитаний час роботи до першого імпульсу енкодера.
-    tEncoderStartDelay : TIME := T#3s;
+    // Якщо при активній команді руху енкодер не дає нового імпульсу
+    // довше цього часу, формується помилка факту руху.
+    tEncoderNoMotionTimeout : TIME := T#3s;
+
+    // Контроль швидкості починається тільки після 10 секунд
+    // БЕЗПЕРЕРВНОЇ роботи конвеєра. Будь-яка зупинка скидає відлік.
+    tEncoderStableRunTime : TIME := T#10s;
+
+    // Швидкість обчислюється окремими 5-секундними вікнами.
+    tEncoderMeasurementTime : TIME := T#5s;
 
     // Аварія, коли виміряна швидкість нижча за цю частку номінальної швидкості.
     lrMinSpeedRatio : LREAL := 0.70;
@@ -330,7 +338,10 @@ END_VAR
         TrackDownstreamCycle := FALSE,
         DownstreamSensor     := FALSE,
 
-        SleepTime := tSleepTime
+        SleepTime := tSleepTime,
+
+        // Zone21 у цій конфігурації не має енкодера.
+        EncoderEnabled := FALSE
     );
 
 
@@ -360,8 +371,10 @@ END_VAR
         EncoderPulse      := xEncoder20,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed20_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed20_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -387,8 +400,10 @@ END_VAR
         EncoderPulse      := xEncoder19,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed19_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed19_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -414,8 +429,10 @@ END_VAR
         EncoderPulse      := xEncoder18,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed18_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed18_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -441,8 +458,10 @@ END_VAR
         EncoderPulse      := xEncoder17,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed17_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed17_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -468,8 +487,10 @@ END_VAR
         EncoderPulse      := xEncoder16,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed16_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed16_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -495,8 +516,10 @@ END_VAR
         EncoderPulse      := xEncoder15,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed15_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed15_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -522,8 +545,10 @@ END_VAR
         EncoderPulse      := xEncoder14,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed14_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed14_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -549,8 +574,10 @@ END_VAR
         EncoderPulse      := xEncoder13,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed13_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed13_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -576,8 +603,10 @@ END_VAR
         EncoderPulse      := xEncoder12,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed12_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed12_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -603,8 +632,10 @@ END_VAR
         EncoderPulse      := xEncoder11,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed11_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed11_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -630,8 +661,10 @@ END_VAR
         EncoderPulse      := xEncoder10,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed10_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed10_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -657,8 +690,10 @@ END_VAR
         EncoderPulse      := xEncoder09,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed09_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed09_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -684,8 +719,10 @@ END_VAR
         EncoderPulse      := xEncoder08,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed08_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed08_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -711,8 +748,10 @@ END_VAR
         EncoderPulse      := xEncoder07,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed07_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed07_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -738,8 +777,10 @@ END_VAR
         EncoderPulse      := xEncoder06,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed06_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed06_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -765,8 +806,10 @@ END_VAR
         EncoderPulse      := xEncoder05,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed05_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed05_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -792,8 +835,10 @@ END_VAR
         EncoderPulse      := xEncoder04,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed04_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed04_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -819,8 +864,10 @@ END_VAR
         EncoderPulse      := xEncoder03,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed03_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed03_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -846,8 +893,10 @@ END_VAR
         EncoderPulse      := xEncoder02,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed02_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed02_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     
@@ -873,8 +922,10 @@ END_VAR
         EncoderPulse      := xEncoder01,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := tEncoderStartDelay,
-        NominalSpeed_mps   := lrNominalSpeed01_mps,
+        EncoderNoMotionTimeout := tEncoderNoMotionTimeout,
+        EncoderStableRunTime     := tEncoderStableRunTime,
+        EncoderMeasurementTime   := tEncoderMeasurementTime,
+        NominalSpeed_mps         := lrNominalSpeed01_mps,
         MinSpeedRatio      := lrMinSpeedRatio,
         DistancePerPulse_m := lrDistancePerPulse_m,
     

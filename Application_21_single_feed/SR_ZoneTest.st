@@ -30,8 +30,10 @@ END_VAR
         EncoderPulse      := FALSE,
         ResetEncoderFault := xResetEncoderFaults,
     
-        EncoderStartDelay := T#3S,
-        NominalSpeed_mps   := 2.0,
+        EncoderNoMotionTimeout := T#3S,
+        EncoderStableRunTime     := T#10S,
+        EncoderMeasurementTime   := T#5S,
+        NominalSpeed_mps         := 2.0,
         MinSpeedRatio      := 0.70,
         DistancePerPulse_m := 1.0,
     

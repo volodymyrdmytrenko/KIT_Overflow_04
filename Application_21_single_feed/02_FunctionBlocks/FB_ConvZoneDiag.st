@@ -24,10 +24,23 @@ VAR_INPUT
     SleepTime : TIME := T#20s;
     StepTime  : TIME := T#500ms;
 
+    // Дозвіл енкодерної діагностики саме для цієї зони.
+    // Для Zone21 у поточній конфігурації встановлюється FALSE, оскільки енкодера немає.
+    EncoderEnabled : BOOL := TRUE;
+
     EncoderPulse      : BOOL;
     ResetEncoderFault : BOOL;
 
-    EncoderStartDelay : TIME := T#3s;
+    // Якщо при активній команді руху енкодер не дає нового імпульсу
+    // протягом цього часу, формується помилка факту руху.
+    EncoderNoMotionTimeout : TIME := T#3s;
+
+    // Контроль швидкості починається тільки після цього часу
+    // БЕЗПЕРЕРВНОЇ роботи конвеєра.
+    EncoderStableRunTime : TIME := T#10s;
+
+    // Тривалість одного вікна вимірювання швидкості.
+    EncoderMeasurementTime : TIME := T#5s;
 
     NominalSpeed_mps   : LREAL := 2.2;
     MinSpeedRatio      : LREAL := 0.70;
@@ -37,7 +50,7 @@ VAR_INPUT
 END_VAR
 
 VAR_OUTPUT
-    // Команда, сформована FB_ConvControl до блокування за енкодером.
+    // Команда, сформована FB керування до блокування за енкодером.
     DriveRequest : BOOL;
 
     // Фактична команда на вихід двигуна.
@@ -48,22 +61,28 @@ VAR_OUTPUT
 
     State : E_ZoneState;
 
-    // Дійсно в режимі SingleFeedEnabled.
-    ReleaseDone      : BOOL;
-    Releasing        : BOOL;
+    // Дійсні тільки в режимі SingleFeedEnabled.
+    ReleaseDone       : BOOL;
+    Releasing         : BOOL;
     WaitingDownstream : BOOL;
 
-    EncoderMonitoring : BOOL;
-    EncoderSpeedValid : BOOL;
-    EncoderConfigError : BOOL;
-    EncoderRawFault : BOOL;
-    EncoderFault : BOOL;
+    // Енкодерна діагностика.
+    EncoderMonitoring   : BOOL;
+    EncoderSpeedValid   : BOOL;
+    EncoderConfigError  : BOOL;
+    EncoderNoMotionFault : BOOL;
+    EncoderSpeedFault    : BOOL;
+    EncoderRawFault     : BOOL;
+    EncoderFault        : BOOL;
 
     EncoderMinAllowedSpeed_mps : LREAL;
-    EncoderMaxPulseGap : TIME;
-    EncoderRunTimeSincePulse : TIME;
-    EncoderFrequency_Hz : LREAL;
-    EncoderSpeed_mps : LREAL;
+    EncoderContinuousRunTime   : TIME;
+    EncoderTimeSincePulse      : TIME;
+    EncoderMeasurementElapsed  : TIME;
+    EncoderFrequency_Hz        : LREAL;
+    EncoderSpeed_mps           : LREAL;
+    EncoderPulseCount          : UDINT;
+    EncoderMeasurementPulseCount : UDINT;
 END_VAR
 
 VAR
@@ -111,43 +130,51 @@ END_VAR
         Releasing := FALSE;
         WaitingDownstream := FALSE;
     END_IF;
-    
-    
+
+
     Encoder(
         // У ручному режимі автоматичну енкодерну діагностику вимикаємо, оскільки
         // швидкість і напрямок можуть задаватися вручну та не відповідати Auto-налаштуванням.
-        Enable             := Enable AND NOT ManualMode,
-        DriveRequest       := DriveRequest,
-        Pulse              := EncoderPulse,
-        ResetFault         := ResetEncoderFault,
-        StartDelay         := EncoderStartDelay,
-        NominalSpeed_mps   := NominalSpeed_mps,
-        MinSpeedRatio      := MinSpeedRatio,
-        DistancePerPulse_m := DistancePerPulse_m,
-        LatchFault         := TRUE
+        // EncoderEnabled дозволяє повністю вимкнути діагностику для зон без енкодера.
+        Enable               := Enable AND NOT ManualMode AND EncoderEnabled,
+        DriveRequest         := DriveRequest,
+        Pulse                := EncoderPulse,
+        ResetFault           := ResetEncoderFault,
+        NoMotionTimeout      := EncoderNoMotionTimeout,
+        StableRunTime        := EncoderStableRunTime,
+        MeasurementTime      := EncoderMeasurementTime,
+        NominalSpeed_mps     := NominalSpeed_mps,
+        MinSpeedRatio        := MinSpeedRatio,
+        DistancePerPulse_m   := DistancePerPulse_m,
+        LatchFault           := TRUE
     );
-    
-    
+
+
     EncoderMonitoring := Encoder.Monitoring;
     EncoderSpeedValid := Encoder.SpeedValid;
     EncoderConfigError := Encoder.ConfigError;
+    EncoderNoMotionFault := Encoder.NoMotionFault;
+    EncoderSpeedFault := Encoder.SpeedFault;
     EncoderRawFault := Encoder.RawFault;
     EncoderFault := Encoder.Fault;
-    
+
     EncoderMinAllowedSpeed_mps := Encoder.MinAllowedSpeed_mps;
-    EncoderMaxPulseGap := Encoder.MaxPulseGap;
-    EncoderRunTimeSincePulse := Encoder.RunTimeSincePulse;
+    EncoderContinuousRunTime := Encoder.ContinuousRunTime;
+    EncoderTimeSincePulse := Encoder.TimeSincePulse;
+    EncoderMeasurementElapsed := Encoder.MeasurementElapsed;
     EncoderFrequency_Hz := Encoder.Frequency_Hz;
     EncoderSpeed_mps := Encoder.Speed_mps;
-    
-    
+    EncoderPulseCount := Encoder.PulseCount;
+    EncoderMeasurementPulseCount := Encoder.MeasurementPulseCount;
+
+
     IF SingleFeedEnabled THEN
         Ready := SingleControl.Ready AND NOT EncoderFault;
     ELSE
         Ready := Control.Ready AND NOT EncoderFault;
     END_IF;
-    
-    
+
+
     IF StopOnEncoderFault THEN
         ConvDrive := DriveRequest AND NOT EncoderFault;
     ELSE
